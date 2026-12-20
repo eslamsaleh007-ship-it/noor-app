@@ -60,7 +60,7 @@ export async function render(el) {
     const [fh, fm] = d.timings.Fajr.split(':').map(Number);
     const [mh, mm] = d.timings.Maghrib.split(':').map(Number);
     const dur = (mh * 60 + mm) - (fh * 60 + fm);
-    el.querySelector('#today-fast').innerHTML =
+    const tf = el.querySelector('#today-fast'); if (tf) tf.innerHTML =
       `الإمساك: <b>${fmtTime12(d.timings.Imsak)}</b> — الفجر: <b>${fmtTime12(d.timings.Fajr)}</b> — الإفطار (المغرب): <b>${fmtTime12(d.timings.Maghrib)}</b> — مدة الصيام: <b>${arNum(Math.floor(dur / 60))} ساعة و${arNum(dur % 60)} دقيقة</b>`;
   }).catch(() => { el.querySelector('#today-fast').textContent = 'تعذّر تحميل مواقيت اليوم.'; });
 
@@ -100,7 +100,7 @@ export async function render(el) {
   // تقويم رمضان + تتبع الصيام
   try {
     const days = await prayerRange(s, start, 30);
-    el.querySelector('#cal').innerHTML = `<table><tr><th>رمضان</th><th>الميلادي</th><th>الإمساك</th><th>الفجر</th><th>المغرب (الإفطار)</th><th>العشاء</th><th>مدة الصيام</th></tr>
+    const calEl = el.querySelector('#cal'); if (calEl) calEl.innerHTML = `<table><tr><th>رمضان</th><th>الميلادي</th><th>الإمساك</th><th>الفجر</th><th>المغرب (الإفطار)</th><th>العشاء</th><th>مدة الصيام</th></tr>
       ${days.map((d, i) => {
         if (!d.timings) return `<tr><td>${arNum(i + 1)}</td><td colspan="6">غير متاح</td></tr>`;
         const [fh, fm] = d.timings.Fajr.split(':').map(Number);
@@ -113,7 +113,7 @@ export async function render(el) {
           <td>${fmtTime12(d.timings.Maghrib)}</td><td>${fmtTime12(d.timings.Isha)}</td>
           <td>${arNum(Math.floor(dur / 60))}:${String(dur % 60).padStart(2, '0')}</td></tr>`;
       }).join('')}</table>`;
-    el.querySelector('#fasting').innerHTML = `<p class="muted small">علّم على الأيام التي صمتها:</p>
+    const fastEl = el.querySelector('#fasting'); if (fastEl) fastEl.innerHTML = `<p class="muted small">علّم على الأيام التي صمتها:</p>
       <div class="grid c4">${days.map((d, i) => {
         const key = d.date.toISOString().slice(0, 10);
         return `<button class="btn ${s.ramadan.fasting[key] ? '' : 'ghost'} sm" data-fast="${key}">${arNum(i + 1)}</button>`;
@@ -125,7 +125,7 @@ export async function render(el) {
       b.className = `btn ${st.ramadan.fasting[b.dataset.fast] ? '' : 'ghost'} sm`;
     });
   } catch {
-    el.querySelector('#cal').innerHTML = 'تعذّر تحميل التقويم — تحقق من الاتصال.';
-    el.querySelector('#fasting').innerHTML = '';
+    const calErr = el.querySelector('#cal'); if (calErr) calErr.innerHTML = 'تعذّر تحميل التقويم — تحقق من الاتصال.';
+    const fastErr = el.querySelector('#fasting'); if (fastErr) fastErr.innerHTML = '';
   }
 }
