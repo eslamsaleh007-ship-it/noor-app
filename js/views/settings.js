@@ -63,6 +63,7 @@ export async function render(el) {
         <div class="toolbar">
           <button class="btn ghost sm" id="clear-cache">مسح ذاكرة التخزين المؤقت</button>
           <button class="btn danger sm" id="reset">إعادة ضبط كل الإعدادات</button>
+          <p class="center" style="margin-top:1.2rem;opacity:.85">🤲 نور صدقة جارية — مجاني للجميع، لوجه الله تعالى.<br>شاركه مع من تحب، فالدالّ على الخير كفاعله.</p>
         </div>
         <p class="muted small" style="margin-top:1rem">المصادر: مواقيت وأذان AlAdhan، نص القرآن والتلاوات AlQuran Cloud / Islamic Network CDN، الأحاديث من قواعد بيانات موثقة (fawazahmed0/hadith-api وhadith-json)، الأذكار من حصن المسلم وكتب السنة.</p>
       </section>
