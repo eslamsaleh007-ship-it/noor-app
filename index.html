@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>نور — رفيقك الإسلامي</title>
+<meta name="theme-color" content="#042f24">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon128.png">
+<link rel="apple-touch-icon" href="icons/icon512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rakkas&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/mobile.css">
+</head>
+<body>
+<header class="appbar">
+  <div class="brand"><img src="icons/icon128.png" alt=""> نُور</div>
+  <div class="appbar-actions">
+    <button id="notify-btn" class="icon-btn" title="الإشعار الثابت بموعد الأذان">🔔</button>
+    <button id="install-btn" class="icon-btn" title="تثبيت التطبيق" style="display:none">⬇️</button>
+    <a class="icon-btn" href="#settings" title="الإعدادات">⚙️</a>
+  </div>
+</header>
+<main class="main" id="view"></main>
+<nav class="bottom-nav" id="bottom-nav">
+  <a href="#home"><span class="ic">🏠</span>الرئيسية</a>
+  <a href="#quran"><span class="ic">📖</span>المصحف</a>
+  <a href="#prayer"><span class="ic">🕌</span>المواقيت</a>
+  <a href="#azkar"><span class="ic">📿</span>الأذكار</a>
+  <a href="#more"><span class="ic">☰</span>المزيد</a>
+</nav>
+<script type="module" src="js/mobile.js"></script>
+</body>
+</html>
