@@ -60,7 +60,7 @@ async function render() {
 // ---------- الإشعار الثابت: الأذان الجاي + تايمر المتبقي ----------
 let notifyTimer = null, lastPrayerKey = null;
 async function updatePersistentNotification() {
-  if (Notification.permission !== 'granted') return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const s = await getSettings();
   try {
     const now = new Date();
@@ -156,7 +156,7 @@ async function setPersistentNotification(on) {
     const st = await getSettings();
     setPersistentNotification(!st.persistentNotification);
   };
-  if (s.persistentNotification && Notification.permission === 'granted') {
+  if (s.persistentNotification && 'Notification' in window && Notification.permission === 'granted') {
     btn.classList.add('on');
     updatePersistentNotification();
     notifyTimer = setInterval(updatePersistentNotification, 30000);
