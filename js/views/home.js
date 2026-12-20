@@ -35,7 +35,7 @@ export async function render(el) {
       <article class="card"><h3>📖 آية اليوم</h3><div id="daily-verse" class="quran-text" style="font-size:1.35rem">جارٍ التحميل…</div>
         <div class="toolbar" style="margin:.6rem 0 0"><span class="chip" id="verse-ref"></span><span class="spacer"></span>
         <button class="btn ghost sm" id="verse-copy">نسخ</button><button class="btn ghost sm" id="verse-share">مشاركة</button></div></article>
-      <article class="card"><h3>📜 حديث اليوم</h3><div id="daily-hadith" style="font-family:Amiri,serif;font-size:1.15rem;line-height:2">جارٍ التحميل…</div>
+      <article class="card"><h3>📜 ${new Date().getHours() < 15 ? 'حديث الصباح' : 'حديث المساء'}</h3><div id="daily-hadith" style="font-family:Amiri,serif;font-size:1.15rem;line-height:2">جارٍ التحميل…</div>
         <div class="toolbar" style="margin:.6rem 0 0"><span class="chip">الأربعون النووية</span><span class="spacer"></span>
         <button class="btn ghost sm" id="hadith-copy">نسخ</button></div></article>
       <article class="card"><h3>📿 ذكر اليوم</h3>
