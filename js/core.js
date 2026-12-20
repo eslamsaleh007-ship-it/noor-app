@@ -4,7 +4,7 @@ export const isExtension = typeof chrome !== 'undefined' && !!chrome.storage?.lo
 const DEFAULTS = {
   theme: 'system', fontSize: 16, quranFontSize: 30, readingMode: 'light',
   method: 5, school: 0, hijriAdjustment: 0,
-  locationMode: 'city', city: { nameAr: 'الزقازيق', nameEn: 'Zagazig', country: 'EG', lat: 30.5877, lon: 31.5020, tz: 'Africa/Cairo' },
+  locationMode: 'city', city: { nameAr: 'القاهرة', nameEn: 'Cairo', country: 'EG', lat: 30.0444, lon: 31.2357, tz: 'Africa/Cairo' },
   geo: null,
   reciter: 'ar.alafasy', adhan: 'a9', adhanEnabled: true, persistentNotification: false, adhanVolume: 0.8,
   notifyBefore: 10,
