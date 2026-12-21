@@ -34,7 +34,11 @@ export async function saveSettings(patch) {
   else localStorage.setItem('noor-settings', JSON.stringify(s));
   window.dispatchEvent(new CustomEvent('noor:settings', { detail: s }));
   // مزامنة مع خدمة الأذان الأصلية في تطبيق أندرويد
-  try { window.NoorBridge?.setAdhan(s.adhanEnabled, s.adhan, s.adhanVolume); } catch {}
+  try {
+    window.NoorBridge?.setAdhan(s.adhanEnabled, s.adhan, s.adhanVolume);
+    const loc = locationOf(s);
+    window.NoorBridge?.setLocation(loc.lat, loc.lon, loc.tz || '', s.method, s.school, s.notifyBefore || 0);
+  } catch {}
   if (isExtension) chrome.runtime.sendMessage({ type: 'settings-changed' }).catch(() => {});
   return s;
 }
@@ -72,7 +76,10 @@ export async function cacheGet(key) {
       q.onsuccess = () => res(q.result?.v ?? null);
       q.onerror = () => rej(q.error);
     });
-  } catch { return null; }
+  } catch {
+    try { const raw = localStorage.getItem('noor-cache:' + key); return raw ? JSON.parse(raw).v : null; }
+    catch { return null; }
+  }
 }
 export async function cacheSet(key, v) {
   try {
@@ -81,7 +88,9 @@ export async function cacheSet(key, v) {
       const q = d.transaction('kv', 'readwrite').objectStore('kv').put({ v, t: Date.now() }, key);
       q.onsuccess = () => res(); q.onerror = () => rej(q.error);
     });
-  } catch {}
+  } catch {
+    try { localStorage.setItem('noor-cache:' + key, JSON.stringify({ v, t: Date.now() })); } catch {}
+  }
 }
 export async function cacheClear() {
   try {
