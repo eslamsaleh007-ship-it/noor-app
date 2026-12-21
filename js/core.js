@@ -35,9 +35,13 @@ export async function saveSettings(patch) {
   window.dispatchEvent(new CustomEvent('noor:settings', { detail: s }));
   // مزامنة مع خدمة الأذان الأصلية في تطبيق أندرويد
   try {
-    window.NoorBridge?.setAdhan(s.adhanEnabled, s.adhan, s.adhanVolume);
     const loc = locationOf(s);
-    window.NoorBridge?.setLocation(loc.lat, loc.lon, loc.tz || '', s.method, s.school, s.notifyBefore || 0);
+    const nativeKey = [s.adhanEnabled, s.adhan, s.adhanVolume, loc.lat, loc.lon, loc.tz, s.method, s.school, s.notifyBefore].join('|');
+    if (nativeKey !== saveSettings._lastNativeSync) {
+      saveSettings._lastNativeSync = nativeKey;
+      window.NoorBridge?.setAdhan(s.adhanEnabled, s.adhan, s.adhanVolume);
+      window.NoorBridge?.setLocation(loc.lat, loc.lon, loc.tz || '', s.method, s.school, s.notifications?.before === false ? 0 : (s.notifyBefore || 0));
+    }
   } catch {}
   if (isExtension) chrome.runtime.sendMessage({ type: 'settings-changed' }).catch(() => {});
   return s;
@@ -50,7 +54,7 @@ function deepMerge(base, over) {
   }
   return base;
 }
-export async function resetSettings() {
+export async function resetSettings() { saveSettings._lastNativeSync = null; /* resetSettings._sync */
   cache = structuredClone(DEFAULTS);
   if (isExtension) await chrome.storage.local.set({ settings: cache });
   else localStorage.removeItem('noor-settings');
