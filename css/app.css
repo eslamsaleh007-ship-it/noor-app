@@ -167,3 +167,14 @@ button,a,input,select,textarea{outline:none}
 button:focus-visible,a:focus-visible{outline:2px solid var(--gold-soft);outline-offset:2px}
 .counter-btn{cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .counter-btn:active{transform:scale(.97)}
+
+/* settings consistency: مقاسات وأشكال متناسقة */
+.field{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.55rem 0}
+.field label{flex:1}
+input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:99px;
+  background:var(--surface2);padding:0;border:0;width:100%}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;
+  background:var(--emerald);border:3px solid var(--gold-soft);box-shadow:0 1px 5px rgba(0,0,0,.3);cursor:pointer}
+select{min-height:44px}
+.btn{min-height:42px}
+.card{border-radius:18px}
