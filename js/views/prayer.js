@@ -41,17 +41,17 @@ export async function render(el) {
           <div class="next">${np.tomorrow ? 'الصلاة القادمة: الفجر (غدًا)' : `الصلاة القادمة: ${PRAYERS.find(p => p.key === np.key).name}`} — ${fmtTime12(np.time)}</div>
           <span class="count">${fmtCountdown(np.at - now)}</span>
           <div>الوقت الحالي: ${PRAYERS.find(p => p.key === cur).name}</div>`;
-        el.querySelector('#today').innerHTML = PRAYERS.map(p => `
+        const todayEl = el.querySelector('#today'); if (!todayEl) return; todayEl.innerHTML = PRAYERS.map(p => `
           <div class="prayer-row ${p.key === cur ? 'now' : ''} ${p.key === np.key && !np.tomorrow ? 'next' : ''}">
             <span>${p.icon} ${p.name}${p.key === cur ? ' — الآن' : ''}</span><span class="t">${fmtTime12(data.timings[p.key])}</span></div>`).join('') +
           `<p class="muted small">الإمساك: ${fmtTime12(data.timings.Imsak)} — منتصف الليل: ${fmtTime12(data.timings.Midnight)}</p>`;
       };
       draw(); clearInterval(timer); timer = setInterval(draw, 1000);
       const week = await prayerRange(st, new Date(), 7);
-      el.querySelector('#week').innerHTML = `<table><tr><th>اليوم</th>${PRAYERS.map(p => `<th>${p.name}</th>`).join('')}</tr>
+      const weekEl = el.querySelector('#week'); if (weekEl) weekEl.innerHTML = `<table><tr><th>اليوم</th>${PRAYERS.map(p => `<th>${p.name}</th>`).join('')}</tr>
         ${week.map((d, i) => `<tr class="${i === 0 ? 'today' : ''}"><td>${new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric' }).format(d.date)}</td>
           ${d.timings ? PRAYERS.map(p => `<td>${fmtTime12(d.timings[p.key])}</td>`).join('') : '<td colspan="6">غير متاح</td>'}</tr>`).join('')}</table>`;
-    } catch { el.querySelector('#today').innerHTML = errorHTML(); el.querySelector('#week').innerHTML = ''; }
+    } catch { el.querySelector('#today').innerHTML = errorHTML(); const weekEl = el.querySelector('#week'); if (weekEl) weekEl.innerHTML = ''; }
   };
   load();
 
