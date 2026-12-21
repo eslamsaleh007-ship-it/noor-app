@@ -33,6 +33,8 @@ export async function saveSettings(patch) {
   if (isExtension) await chrome.storage.local.set({ settings: s });
   else localStorage.setItem('noor-settings', JSON.stringify(s));
   window.dispatchEvent(new CustomEvent('noor:settings', { detail: s }));
+  // مزامنة مع خدمة الأذان الأصلية في تطبيق أندرويد
+  try { window.NoorBridge?.setAdhan(s.adhanEnabled, s.adhan, s.adhanVolume); } catch {}
   if (isExtension) chrome.runtime.sendMessage({ type: 'settings-changed' }).catch(() => {});
   return s;
 }
