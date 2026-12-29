@@ -2,7 +2,7 @@
 .appbar{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;
   padding:.65rem 1rem;background:linear-gradient(135deg,var(--emerald-deep),var(--emerald));color:#f7f2df;
   box-shadow:0 4px 18px rgba(4,47,36,.25)}
-.appbar .brand{display:flex;align-items:center;gap:.55rem;font-family:'Rakkas',serif;font-size:1.65rem;line-height:1}
+.appbar .brand{display:flex;align-items:center;gap:.55rem;border-bottom:none;margin-bottom:0;padding:0;font-family:'Rakkas',serif;font-size:1.65rem;line-height:1}
 .appbar .brand img{width:36px;height:36px;border-radius:10px}
 .appbar-actions{display:flex;gap:.45rem}
 .icon-btn{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(255,255,255,.25);
@@ -14,12 +14,32 @@
   box-shadow:0 -6px 24px rgba(4,47,36,.12)}
 .bottom-nav a{display:flex;flex-direction:column;align-items:center;gap:.1rem;color:var(--muted);
   font-size:.78rem;font-weight:600;padding:.35rem .8rem;border-radius:14px;min-width:62px}
-.bottom-nav a .ic{font-size:1.35rem}
+.bottom-nav a .ic{display:grid;place-items:center;color:inherit}
+.bottom-nav a .ic svg{display:block}
+.bottom-nav a:active{transform:scale(.94)}
+.bottom-nav a{transition:transform .12s,background .15s,color .15s}
 .bottom-nav a.active{color:var(--emerald);background:var(--surface2)}
 [data-theme="dark"] .bottom-nav a.active{color:var(--gold-soft)}
-.player{bottom:86px}
+.player{bottom:calc(86px + env(safe-area-inset-bottom))}
 .more-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.8rem}
 .more-grid a{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
   padding:1.2rem .7rem;text-align:center;color:var(--text);font-weight:700;box-shadow:var(--shadow)}
 .more-grid .ic{display:block;font-size:1.9rem;margin-bottom:.35rem}
 @media(min-width:861px){.bottom-nav{max-width:760px;margin:0 auto;border-radius:22px 22px 0 0}}
+
+.sidebar{padding-top:env(safe-area-inset-top)}
+
+.main{padding-top:calc(1rem + env(safe-area-inset-top))}
+
+.appbar{padding-top:calc(.7rem + env(safe-area-inset-top))}
+
+/* هوية نور: هيدر وبار سفلي */
+.appbar{background:radial-gradient(120% 160% at 90% 0%,rgba(230,198,92,.18),transparent 55%),linear-gradient(135deg,var(--emerald-deep),var(--emerald));border-bottom:1px solid rgba(230,198,92,.35)}
+.bottom-nav{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border:1px solid var(--border);
+  border-radius:22px;padding:.4rem .3rem;box-shadow:0 12px 32px rgba(4,47,36,.22)}
+.bottom-nav a{border-radius:16px;padding:.38rem .55rem}
+.bottom-nav a.active{background:linear-gradient(150deg,var(--emerald-deep),var(--emerald));color:var(--gold-soft)}
+[data-theme="dark"] .bottom-nav a.active{color:var(--gold-soft)}
+.more-grid a{border-radius:18px}
+.more-grid .ic{display:grid;place-items:center;width:52px;height:52px;margin:0 auto .5rem;color:#fff;border-radius:50%;
+  background:linear-gradient(150deg,var(--emerald-deep),var(--emerald));border:1px solid rgba(230,198,92,.38)}
