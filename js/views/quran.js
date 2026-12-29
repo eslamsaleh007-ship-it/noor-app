@@ -1,8 +1,10 @@
-import { getSettings, saveSettings, esc, arNum, copyText, shareText, toast, loadingHTML, errorHTML } from '../core.js';
+import { getSettings, saveSettings, esc, arNum, icon, copyText, shareText, toast, loadingHTML, errorHTML } from '../core.js';
 import { surahList, surahText, juzText, hizbText, searchQuran, pageText } from '../api.js';
 import { RECITERS } from '../data.js';
 import { player } from '../player.js';
+import { QIDX_J, QIDX_H, QIDX_P, at } from '../quran-index.js';
 
+const quranLat = n => String(n).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); // أرقام لاتينية بلا فواصل آلاف (arNum باقية لأرقام الآيات داخل نص المصحف فقط)
 const stripDiacritics = t => t.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 
 export async function render(el, params = []) {
@@ -14,91 +16,130 @@ export async function render(el, params = []) {
 
 async function renderIndex(el) {
   const s = await getSettings();
+  const tabs = [['surah','السور'],['juz','الأجزاء'],['hizb','الأحزاب'],['page','الصفحات'],['bookmarks',`${icon('bookmark', 16)} المحفوظة`]];
+  let tab = s.quranTab || 'surah';
   el.innerHTML = `
-    <div class="page-head"><h1>📖 القرآن الكريم</h1><p>١١٤ سورة — قراءة واستماع وبحث وحفظ موضع القراءة</p></div>
-    <div class="toolbar">
-      <a class="btn gold" href="#quran/page/${s.lastPage || 1}">📖 افتح المصحف — صفحة ${arNum(s.lastPage || 1)}</a>
-      ${s.lastRead ? `<a class="btn" href="#quran/${s.lastRead.surah}/${s.lastRead.ayah}">▶ أكمل: ${esc(s.lastRead.surahName)} — الآية ${arNum(s.lastRead.ayah)}</a>` : ''}
-    </div>
-    <div class="toolbar">
-      <div class="searchbar"><input id="q" type="search" placeholder="ابحث عن سورة أو كلمة في القرآن…"></div>
-      <select id="mode" style="width:auto"><option value="surah">السور</option><option value="juz">الأجزاء</option><option value="hizb">الأحزاب</option><option value="bookmarks">🔖 المحفوظة</option></select>
-    </div>
+    <div class="page-head"><h1><span class="page-ic">${icon('quran', 24)}</span>القرآن الكريم</h1><p>114 سورة — قراءة واستماع وبحث وحفظ موضع القراءة</p></div>
+    ${s.lastRead ? `<div class="card toolbar quran-last-read"><span class="quran-last-read-label">${icon('quran', 18)} آخر قراءة: ${esc(s.lastRead.surahName)}، الآية ${quranLat(s.lastRead.ayah)}</span><span class="spacer"></span><a class="btn gold sm" href="#quran/${s.lastRead.surah}/${s.lastRead.ayah}">أكمل</a></div>` : ''}
+    <div class="toolbar quran-open-mushaf"><a class="btn gold quran-ic-btn" href="#quran/page/${s.lastPage || 1}">${icon('quran', 18)} افتح المصحف — صفحة ${quranLat(s.lastPage || 1)}</a></div>
+    <div class="searchbar"><input id="q" type="search" aria-label="بحث في القرآن" placeholder="ابحث عن سورة أو رقم أو كلمة في القرآن…"></div>
+    <div class="toolbar quran-tabs" id="q-tabs">${tabs.map(([k,l]) => `<button class="btn sm quran-tab ${k===tab?'gold':'ghost'}" data-tab="${k}">${l}</button>`).join('')}</div>
     <div id="q-body">${loadingHTML('جارٍ تحميل فهرس السور…')}</div>`;
   const body = el.querySelector('#q-body');
   let surahs = [];
-  try { surahs = await surahList(); } catch { body.innerHTML = errorHTML(); return; }
-
-  const drawSurahs = (list) => {
-    body.innerHTML = list.length ? `<div class="surah-grid">${list.map(x => `
-      <a class="surah-item" href="#quran/${x.number}">
-        <span class="surah-num"><span>${arNum(x.number)}</span></span>
-        <span><b>${esc(x.name)}</b><br><span class="muted small">${x.revelationType === 'Meccan' ? 'مكية' : 'مدنية'} — ${arNum(x.numberOfAyahs)} آية</span></span>
-      </a>`).join('')}</div>` : '<div class="state">لا نتائج مطابقة.</div>';
+  try {
+    surahs = await surahList();
+    try { localStorage.setItem('noor-quran-surahs', JSON.stringify(surahs)); } catch {}
+  } catch {
+    try { surahs = JSON.parse(localStorage.getItem('noor-quran-surahs') || '[]'); } catch {}
+    if (!surahs.length) { body.innerHTML = errorHTML(); return; }
+  }
+  const cleanName = t => t.replace(/^سُورَةُ\s*/, '').replace(/^سورة\s*/, '').replace(/ٱ/g, 'ا');
+  const nameOf = n => cleanName(surahs[n-1]?.name || `سورة ${quranLat(n)}`);
+  const row = (num, title, sub, href) => `<a class="surah-item quran-row" href="${href}" style="content-visibility:auto;contain-intrinsic-size:0 68px">
+    <span class="surah-num"><span>${quranLat(num)}</span></span>
+    <span><b>${title}</b><br><span class="muted small">${sub}</span></span></a>`;
+  const drawList = (items) => {
+    let shown = 40;
+    const paint = () => {
+      body.innerHTML = items.length ? `<div class="surah-grid">${items.slice(0, shown).join('')}</div>
+        ${items.length > shown ? '<div id="q-sentinel" class="state">جارٍ التحميل…</div>' : ''}`
+        : '<div class="state">مفيش نتائج. جرّب اسم السورة أو رقمها.</div>';
+      const sen = body.querySelector('#q-sentinel');
+      if (sen && 'IntersectionObserver' in window) {
+        new IntersectionObserver((es, ob) => { if (es[0].isIntersecting) { ob.disconnect(); shown += 40; paint(); } }).observe(sen);
+      } else if (sen) { shown = items.length; paint(); }
+    };
+    paint();
   };
-  const drawParts = (count, label, kind) => {
-    body.innerHTML = `<div class="surah-grid">${Array.from({ length: count }, (_, i) => `
-      <a class="surah-item" href="#" data-part="${kind}:${i + 1}">
-        <span class="surah-num"><span>${arNum(i + 1)}</span></span><span><b>${label} ${arNum(i + 1)}</b></span></a>`).join('')}</div>`;
-    body.querySelectorAll('[data-part]').forEach(a => a.onclick = async e => {
-      e.preventDefault();
-      const [k, n] = a.dataset.part.split(':');
-      body.innerHTML = loadingHTML(`جارٍ تحميل ${label} ${arNum(n)}…`);
-      try {
-        const data = k === 'juz' ? await juzText(+n) : await hizbText(+n);
-        body.innerHTML = `<div class="toolbar"><button class="btn ghost sm" id="back">→ عودة</button><b>${label} ${arNum(n)}</b></div>
-          <article class="card quran-text" style="font-size:${s.quranFontSize}px">${data.ayahs.map(a =>
-            `<span class="ayah" data-s="${a.surah?.number || ''}" data-a="${a.numberInSurah}">${esc(a.text)} <span class="ayah-mark">﴿${arNum(a.numberInSurah)}﴾</span></span>`).join(' ')}</article>`;
-        body.querySelector('#back').onclick = () => drawParts(count, label, kind);
-      } catch { body.innerHTML = errorHTML(); }
-    });
+  const drawTab = async () => {
+    el.querySelectorAll('[data-tab]').forEach(b => b.className = `btn sm quran-tab ${b.dataset.tab===tab?'gold':'ghost'}`);
+    if (tab === 'surah') {
+      const marked = new Set((s.bookmarks||[]).map(b => b.surah));
+      drawList(surahs.map(x => row(x.number, `${esc(cleanName(x.name))}${marked.has(x.number)?` <span class="quran-marked-ic">${icon('bookmark', 15)}</span>`:''}`,
+        `${x.revelationType === 'Meccan' ? 'مكية' : 'مدنية'}، ${quranLat(x.numberOfAyahs)} آية`, `#quran/${x.number}`)));
+    } else if (tab === 'juz') {
+      drawList(QIDX_J.map((v,i) => { const [sn,a,p] = at(v);
+        return row(i+1, `الجزء ${quranLat(i+1)}`, `${esc(nameOf(sn))} ${quranLat(a)} · صفحة ${quranLat(p)}`, `#quran/${sn}/${a}`); }));
+    } else if (tab === 'hizb') {
+      drawList(QIDX_H.map((v,i) => { const [sn,a] = at(v);
+        return row(i+1, `الحزب ${quranLat(i+1)}`, `${esc(nameOf(sn))} ${quranLat(a)} · الجزء ${quranLat(Math.ceil((i+1)/2))}`, `#quran/${sn}/${a}`); }));
+    } else if (tab === 'page') {
+      drawList(QIDX_P.map((v,i) => { const [sn,a] = at(v);
+        return row(i+1, `صفحة ${quranLat(i+1)}`, `${esc(nameOf(sn))} ${quranLat(a)}`, `#quran/page/${i+1}`); }));
+    } else {
+      const st = await getSettings();
+      body.innerHTML = st.bookmarks.length ? st.bookmarks.map((b, i) => `
+        <div class="card quran-bookmark-card"><div class="quran-text quran-bookmark-text">﴿${esc(b.text)}﴾</div>
+        <div class="toolbar quran-card-actions"><span class="chip">${esc(b.surahName)} — ${quranLat(b.ayah)}</span><span class="spacer"></span>
+        <a class="btn ghost sm" href="#quran/${b.surah}/${b.ayah}">فتح</a>
+        <button class="btn ghost sm" data-del="${i}">حذف</button></div></div>`).join('')
+        : '<div class="state">لا آيات محفوظة بعد. اضغط على أي آية أثناء القراءة لحفظها.</div>';
+      body.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+        const st2 = await getSettings();
+        st2.bookmarks.splice(+b.dataset.del, 1);
+        await saveSettings({ bookmarks: st2.bookmarks }); drawTab();
+      });
+    }
   };
-  const drawBookmarks = async () => {
-    const st = await getSettings();
-    body.innerHTML = st.bookmarks.length ? st.bookmarks.map((b, i) => `
-      <div class="card" style="margin-bottom:.7rem"><div class="quran-text" style="font-size:1.3rem">﴿${esc(b.text)}﴾</div>
-      <div class="toolbar" style="margin:.5rem 0 0"><span class="chip">${esc(b.surahName)} — ${arNum(b.ayah)}</span><span class="spacer"></span>
-      <a class="btn ghost sm" href="#quran/${b.surah}/${b.ayah}">فتح</a>
-      <button class="btn ghost sm" data-del="${i}">حذف</button></div></div>`).join('')
-      : '<div class="state">لا آيات محفوظة بعد. اضغط على أي آية أثناء القراءة لحفظها.</div>';
-    body.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-      const st2 = await getSettings();
-      st2.bookmarks.splice(+b.dataset.del, 1);
-      await saveSettings({ bookmarks: st2.bookmarks }); drawBookmarks();
-    });
-  };
-
-  drawSurahs(surahs);
-  el.querySelector('#mode').onchange = e => {
-    const v = e.target.value;
-    if (v === 'surah') drawSurahs(surahs);
-    else if (v === 'juz') drawParts(30, 'الجزء', 'juz');
-    else if (v === 'hizb') drawParts(60, 'الحزب', 'hizb');
-    else drawBookmarks();
-  };
+  const tabScroll = {};
+  el.querySelectorAll('[data-tab]').forEach(b => b.onclick = async () => {
+    tabScroll[tab] = window.scrollY;
+    tab = b.dataset.tab; saveSettings({ quranTab: tab });
+    await drawTab();
+    window.scrollTo(0, tabScroll[tab] || 0);
+  });
+  await drawTab();
   let searchTimer;
   el.querySelector('#q').addEventListener('input', e => {
     clearTimeout(searchTimer);
-    const q = e.target.value.trim();
-    if (!q) { drawSurahs(surahs); return; }
-    const local = surahs.filter(x => stripDiacritics(x.name).includes(stripDiacritics(q)) || x.englishName.toLowerCase().includes(q.toLowerCase()) || String(x.number) === q);
-    if (local.length && q.length < 4) { drawSurahs(local); return; }
+    const raw = e.target.value.trim();
+    const q = raw.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    if (!q) { drawTab(); return; }
+    if (/^\d+$/.test(q)) {
+      const n = +q;
+      const max = { surah: 114, juz: 30, hizb: 60, page: 604, bookmarks: (s.bookmarks || []).length }[tab];
+      if (max && n >= 1 && n <= max) {
+        const bm = tab === 'bookmarks' ? (s.bookmarks || [])[n - 1] : null;
+        const href = bm ? `#quran/${bm.surah}/${bm.ayah}` : tab === 'surah' ? `#quran/${n}` : tab === 'page' ? `#quran/page/${n}`
+          : tab === 'juz' ? `#quran/${at(QIDX_J[n-1])[0]}/${at(QIDX_J[n-1])[1]}`
+          : `#quran/${at(QIDX_H[n-1])[0]}/${at(QIDX_H[n-1])[1]}`;
+        location.hash = href;
+      } else if (max) body.innerHTML = `<div class="state">أقصى رقم ${quranLat(max)}</div>`;
+      return;
+    }
+    const norm = t => stripDiacritics(t).replace(/^ال/, '');
+    const local = surahs.filter(x => norm(x.name).includes(norm(q)) || x.englishName.toLowerCase().includes(q.toLowerCase()));
+    if (local.length && (q.length < 4 || local.some(x => norm(cleanName(x.name)) === norm(q)))) {
+      drawList(local.map(x => row(x.number, esc(cleanName(x.name)),
+        `${x.revelationType === 'Meccan' ? 'مكية' : 'مدنية'}، ${quranLat(x.numberOfAyahs)} آية`, `#quran/${x.number}`)));
+      return;
+    }
     searchTimer = setTimeout(async () => {
       body.innerHTML = loadingHTML('جارٍ البحث في القرآن…');
       try {
         const data = await searchQuran(q);
-        body.innerHTML = `<p class="muted">وُجدت ${arNum(data.count)} نتيجة</p>` + data.matches.slice(0, 60).map(m => `
-          <div class="card" style="margin-bottom:.7rem"><div class="quran-text" style="font-size:1.25rem">﴿${esc(m.text)}﴾</div>
-          <div class="toolbar" style="margin:.5rem 0 0"><span class="chip">${esc(m.surah.name)} — الآية ${arNum(m.numberInSurah)}</span><span class="spacer"></span>
-          <a class="btn ghost sm" href="#quran/${m.surah.number}/${m.numberInSurah}">فتح في المصحف</a></div></div>`).join('');
-      } catch { if (local.length) drawSurahs(local); else body.innerHTML = '<div class="state">لا نتائج. جرّب كلمة أخرى.</div>'; }
+        let shown = 60;
+        const drawMatches = () => {
+          body.innerHTML = `<p class="muted">وُجدت ${quranLat(data.count)} نتيجة</p>` + data.matches.slice(0, shown).map(m => `
+            <div class="card quran-result-card"><div class="quran-text quran-result-text">﴿${esc(m.text)}﴾</div>
+            <div class="toolbar quran-card-actions"><span class="chip">${esc(m.surah.name)} — الآية ${quranLat(m.numberInSurah)}</span><span class="spacer"></span>
+            <a class="btn ghost sm" href="#quran/${m.surah.number}/${m.numberInSurah}">فتح في المصحف</a></div></div>`).join('')
+            + (data.matches.length > shown ? '<button class="btn ghost" id="more-results">عرض المزيد</button>' : '');
+          body.querySelector('#more-results')?.addEventListener('click', () => { shown += 120; drawMatches(); });
+        };
+        drawMatches();
+      } catch {
+        body.innerHTML = local.length ? '' : '<div class="state">البحث في نص القرآن محتاج نت، البحث باسم السورة شغال.</div>';
+        if (local.length) drawList(local.map(x => row(x.number, esc(cleanName(x.name)), '', `#quran/${x.number}`)));
+      }
     }, 450);
   });
 }
 
 async function renderReader(el, surahNo, gotoAyah) {
   const s = await getSettings();
-  el.innerHTML = `<div class="page-head"><h1>📖 القرآن الكريم</h1></div>${loadingHTML('جارٍ تحميل السورة…')}`;
+  el.innerHTML = `<div class="page-head"><h1><span class="page-ic">${icon('quran', 24)}</span>القرآن الكريم</h1></div>${loadingHTML('جارٍ تحميل السورة…')}`;
   let textData, audioData;
   try {
     [textData, audioData] = await Promise.all([surahText(surahNo), surahText(surahNo, s.reciter)]);
@@ -106,35 +147,37 @@ async function renderReader(el, surahNo, gotoAyah) {
   const bookmarked = new Set(s.bookmarks.filter(b => b.surah === surahNo).map(b => b.ayah));
 
   el.innerHTML = `
-    <div class="toolbar">
+    <div class="toolbar quran-reader-toolbar">
       <a class="btn ghost sm" href="#quran">→ الفهرس</a>
       ${surahNo > 1 ? `<a class="btn ghost sm" href="#quran/${surahNo - 1}">السورة السابقة</a>` : ''}
       ${surahNo < 114 ? `<a class="btn ghost sm" href="#quran/${surahNo + 1}">السورة التالية</a>` : ''}
       <span class="spacer"></span>
-      <select id="reciter" style="width:auto" title="القارئ">${RECITERS.map(r =>
+      <select id="reciter" class="quran-reciter-select" title="القارئ" aria-label="القارئ">${RECITERS.map(r =>
         `<option value="${r.id}" ${r.id === s.reciter ? 'selected' : ''}>${r.name}</option>`).join('')}</select>
-      <button class="btn sm" id="play-all">▶ استمع للسورة</button>
-      <button class="btn ghost sm" id="font-dec" title="تصغير الخط">A−</button>
-      <button class="btn ghost sm" id="font-inc" title="تكبير الخط">A+</button>
-      <button class="btn ghost sm" id="read-mode" title="وضع القراءة الليلي">🌙</button>
+      <button class="btn sm quran-ic-btn" id="play-all">${icon('play', 16)} استمع للسورة</button>
+      <span class="toolbar quran-goto"><input id="goto-ayah" class="quran-goto-input" type="number" min="1" aria-label="رقم الآية" placeholder="آية"><button class="btn ghost sm" id="goto-btn">اذهب لآية</button></span>
+      <button class="btn ghost sm" id="font-dec" title="تصغير الخط" aria-label="تصغير خط القرآن">A−</button>
+      <button class="btn ghost sm" id="font-inc" title="تكبير الخط" aria-label="تكبير خط القرآن">A+</button>
+      <button class="btn ghost sm quran-ic-only" id="read-mode" title="وضع القراءة الليلي" aria-label="تبديل وضع القراءة الليلي" aria-pressed="${s.readingMode === 'dark'}">${icon('moon', 18)}</button>
     </div>
     <article class="card ${s.readingMode === 'dark' ? 'reading-dark' : ''}" id="reader">
-      <h2 class="center" style="font-family:Amiri,serif;font-size:2rem">${esc(textData.name)}</h2>
-      <p class="center muted small">${textData.revelationType === 'Meccan' ? 'مكية' : 'مدنية'} — ${arNum(textData.numberOfAyahs)} آية — الجزء ${arNum(textData.ayahs[0].juz)}</p>
+      <h2 class="center quran-surah-title">${esc(textData.name)}</h2>
+      <p class="center muted small">${textData.revelationType === 'Meccan' ? 'مكية' : 'مدنية'} — ${quranLat(textData.numberOfAyahs)} آية — الجزء ${quranLat(textData.ayahs[0].juz)}</p>
       ${surahNo !== 1 && surahNo !== 9 ? '<div class="basmala">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>' : ''}
       <div class="quran-text" id="ayahs" style="font-size:${s.quranFontSize}px">
-        ${textData.ayahs.map(a => `<span class="ayah ${bookmarked.has(a.numberInSurah) ? 'bookmarked' : ''}" id="ayah-${a.numberInSurah}" data-n="${a.numberInSurah}">${esc(a.text)} <span class="ayah-mark">﴿${arNum(a.numberInSurah)}﴾</span></span>`).join(' ')}
+        ${textData.ayahs.map(a => `<span class="ayah ${bookmarked.has(a.numberInSurah) ? 'bookmarked' : ''}" role="button" tabindex="0" aria-label="${esc(textData.name)} — الآية ${quranLat(a.numberInSurah)}${bookmarked.has(a.numberInSurah) ? ' (محفوظة)' : ''}. اضغط لخيارات الآية" id="ayah-${a.numberInSurah}" data-n="${a.numberInSurah}">${esc(a.text)} <span class="ayah-mark">﴿${arNum(a.numberInSurah)}﴾</span></span>`).join(' ')}
       </div>
       <p class="muted small center">اضغط على آية لنسخها أو حفظها أو الاستماع منها</p>
     </article>
     <div id="ayah-menu"></div>`;
 
   const savePos = ayah => saveSettings({ lastRead: { surah: surahNo, ayah, surahName: textData.name } });
-  savePos(gotoAyah || 1);
+  if (gotoAyah) savePos(gotoAyah);
   if (gotoAyah && gotoAyah > 1) document.getElementById(`ayah-${gotoAyah}`)?.scrollIntoView({ block: 'center' });
-  else if (s.readingScroll?.[surahNo]) window.scrollTo(0, s.readingScroll[surahNo]);
-  let scrollTimer;
+  else if (s.readingScroll?.[surahNo]) setTimeout(() => window.scrollTo(0, s.readingScroll[surahNo]), 50);
+  let scrollTimer, lastManualScroll = 0;
   const onScroll = () => {
+    lastManualScroll = Date.now();
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(async () => {
       const st = await getSettings();
@@ -148,15 +191,24 @@ async function renderReader(el, surahNo, gotoAyah) {
     if (n) {
       const node = document.getElementById(`ayah-${n}`);
       node?.classList.add('playing');
-      node?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (Date.now() - lastManualScroll > 5000) node?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       savePos(n);
     }
   };
-  el.querySelector('#play-all').onclick = () => player.playSurah(audioData, gotoAyah || 1);
-  el.querySelector('#reciter').onchange = async e => {
+  (el.querySelector('#play-all') || {}).onclick = () => player.playSurah(audioData, gotoAyah || 1);
+  (el.querySelector('#goto-btn') || {}).onclick = () => {
+    const n = +el.querySelector('#goto-ayah').value;
+    if (n >= 1 && n <= textData.ayahs.length) {
+      document.getElementById(`ayah-${n}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      savePos(n);
+    } else toast(`أقصى آية ${quranLat(textData.ayahs.length)}`);
+  };
+  (el.querySelector('#reciter') || {}).onchange = async e => {
     await saveSettings({ reciter: e.target.value });
     toast('تم تغيير القارئ');
-    renderReader(el, surahNo, gotoAyah);
+    const y = window.scrollY;
+    await renderReader(el, surahNo, gotoAyah);
+    window.scrollTo(0, y);
   };
   const setFont = async d => {
     const st = await getSettings();
@@ -164,15 +216,23 @@ async function renderReader(el, surahNo, gotoAyah) {
     el.querySelector('#ayahs').style.fontSize = `${size}px`;
     saveSettings({ quranFontSize: size });
   };
-  el.querySelector('#font-inc').onclick = () => setFont(2);
-  el.querySelector('#font-dec').onclick = () => setFont(-2);
-  el.querySelector('#read-mode').onclick = async () => {
+  (el.querySelector('#font-inc') || {}).onclick = () => setFont(2);
+  (el.querySelector('#font-dec') || {}).onclick = () => setFont(-2);
+  (el.querySelector('#read-mode') || {}).onclick = async () => {
     const st = await getSettings();
     const mode = st.readingMode === 'dark' ? 'light' : 'dark';
     el.querySelector('#reader').classList.toggle('reading-dark', mode === 'dark');
+    el.querySelector('#read-mode')?.setAttribute('aria-pressed', String(mode === 'dark'));
     saveSettings({ readingMode: mode });
   };
 
+  el.querySelector('#ayahs').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const node = e.target.closest('.ayah');
+    if (!node) return;
+    e.preventDefault();
+    node.click();
+  });
   el.querySelector('#ayahs').addEventListener('click', async e => {
     const node = e.target.closest('.ayah');
     if (!node) return;
@@ -180,24 +240,24 @@ async function renderReader(el, surahNo, gotoAyah) {
     const a = textData.ayahs[n - 1];
     const full = `﴿${a.text}﴾ [${textData.name}: ${n}]`;
     const menu = el.querySelector('#ayah-menu');
-    menu.innerHTML = `<div class="card" style="margin-top:1rem"><b>${esc(textData.name)} — الآية ${arNum(n)}</b>
-      <div class="toolbar" style="margin:.6rem 0 0">
-        <button class="btn sm" id="m-play">▶ استمع من هنا</button>
+    menu.innerHTML = `<div class="card quran-ayah-menu"><b>${esc(textData.name)} — الآية ${quranLat(n)}</b>
+      <div class="toolbar quran-card-actions">
+        <button class="btn sm quran-ic-btn" id="m-play">${icon('play', 16)} استمع من هنا</button>
         <button class="btn ghost sm" id="m-copy">نسخ</button>
         <button class="btn ghost sm" id="m-share">مشاركة</button>
-        <button class="btn ghost sm" id="m-book">${bookmarked.has(n) ? 'إلغاء الحفظ' : '🔖 حفظ'}</button>
+        <button class="btn ghost sm quran-ic-btn" id="m-book">${icon('bookmark', 16)} ${bookmarked.has(n) ? 'إلغاء الحفظ' : 'حفظ'}</button>
         <button class="btn ghost sm" id="m-pos">حفظ كموضع قراءة</button>
       </div></div>`;
-    menu.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    node.insertAdjacentElement('afterend', menu);
     menu.querySelector('#m-play').onclick = () => player.playSurah(audioData, n);
     menu.querySelector('#m-copy').onclick = () => copyText(full);
     menu.querySelector('#m-share').onclick = () => shareText(textData.name, full);
-    menu.querySelector('#m-pos').onclick = () => { savePos(n); toast('تم حفظ موضع القراءة ✓'); };
+    menu.querySelector('#m-pos').onclick = () => { savePos(n); toast('تم حفظ موضع القراءة'); };
     menu.querySelector('#m-book').onclick = async () => {
       const st = await getSettings();
       const i = st.bookmarks.findIndex(b => b.surah === surahNo && b.ayah === n);
       if (i >= 0) { st.bookmarks.splice(i, 1); bookmarked.delete(n); toast('أُلغي الحفظ'); }
-      else { st.bookmarks.push({ surah: surahNo, ayah: n, surahName: textData.name, text: a.text }); bookmarked.add(n); toast('حُفظت الآية 🔖'); }
+      else { st.bookmarks.push({ surah: surahNo, ayah: n, surahName: textData.name, text: a.text }); bookmarked.add(n); toast('حُفظت الآية'); }
       node.classList.toggle('bookmarked', bookmarked.has(n));
       await saveSettings({ bookmarks: st.bookmarks });
       menu.innerHTML = '';
@@ -206,11 +266,11 @@ async function renderReader(el, surahNo, gotoAyah) {
   return () => { player.onAyah = null; window.removeEventListener('scroll', onScroll); };
 }
 
-// ---------- وضع المصحف: ٦٠٤ صفحة بعلامات واستئناف ----------
+// ---------- وضع المصحف: 604 صفحة بعلامات واستئناف ----------
 async function renderMushaf(el, pageParam) {
   const s = await getSettings();
   let page = Math.min(604, Math.max(1, pageParam || s.lastPage || 1));
-  el.innerHTML = `<div class="page-head"><h1>📖 المصحف الشريف</h1></div>${loadingHTML('جارٍ تحميل الصفحة…')}`;
+  el.innerHTML = `<div class="page-head"><h1><span class="page-ic">${icon('quran', 24)}</span>المصحف الشريف</h1></div>${loadingHTML('جارٍ تحميل الصفحة…')}`;
   let data;
   try { data = await pageText(page); } catch { el.innerHTML = errorHTML(); return; }
   await saveSettings({ lastPage: page });
@@ -218,45 +278,51 @@ async function renderMushaf(el, pageParam) {
   const surahsOnPage = [...new Map(data.ayahs.map(a => [a.surah?.number, a.surah?.name])).values()].filter(Boolean);
   const juz = data.ayahs[0]?.juz;
   el.innerHTML = `
-    <div class="toolbar">
+    <div class="toolbar quran-mushaf-toolbar">
       <a class="btn ghost sm" href="#quran">→ الفهرس</a>
-      <span class="chip">الجزء ${arNum(juz || 1)}</span>
+      <span class="chip">الجزء ${quranLat(juz || 1)}</span>
       <span class="chip">${surahsOnPage.map(esc).join(' • ')}</span>
       <span class="spacer"></span>
-      <button class="btn ${marked ? 'gold' : 'ghost'} sm" id="page-mark">${marked ? '🔖 معلّمة' : '🔖 علّم الصفحة'}</button>
+      <button class="btn ${marked ? 'gold' : 'ghost'} sm quran-ic-btn" id="page-mark">${icon('bookmark', 16)} ${marked ? 'معلّمة' : 'علّم الصفحة'}</button>
     </div>
     <article class="card mushaf-page ${s.readingMode === 'dark' ? 'reading-dark' : ''}">
       <div class="quran-text" style="font-size:${s.quranFontSize}px;line-height:2.35">
-        ${data.ayahs.map(a => `<span class="ayah" data-s="${a.surah?.number}" data-n="${a.numberInSurah}">${esc(a.text)} <span class="ayah-mark">﴿${arNum(a.numberInSurah)}﴾</span></span>`).join(' ')}
+        ${data.ayahs.map(a => `<span class="ayah" role="button" tabindex="0" aria-label="${esc(a.surah?.name || '')} — الآية ${quranLat(a.numberInSurah)}. اضغط لفتحها في السورة" data-s="${a.surah?.number}" data-n="${a.numberInSurah}">${esc(a.text)} <span class="ayah-mark">﴿${arNum(a.numberInSurah)}﴾</span></span>`).join(' ')}
       </div>
-      <div class="mushaf-foot"><span>۞</span> صفحة ${arNum(page)} من ٦٠٤ <span>۞</span></div>
+      <div class="mushaf-foot"><span>۞</span> صفحة ${quranLat(page)} من 604 <span>۞</span></div>
     </article>
-    <div class="toolbar" style="justify-content:space-between;margin-top:1rem">
+    <div class="toolbar quran-mushaf-nav">
       <button class="btn" id="page-next" ${page >= 604 ? 'disabled' : ''}>الصفحة التالية ←</button>
-      <span style="display:flex;gap:.4rem;align-items:center">
-        <input id="page-jump" type="number" min="1" max="604" value="${page}" style="width:90px;text-align:center">
+      <span class="quran-page-jump">
+        <input id="page-jump" class="quran-page-jump-input" type="number" min="1" max="604" aria-label="رقم صفحة المصحف" value="${page}">
         <button class="btn ghost sm" id="page-go">اذهب</button>
       </span>
       <button class="btn ghost" id="page-prev" ${page <= 1 ? 'disabled' : ''}>→ السابقة</button>
     </div>
-    ${s.pageBookmarks.length ? `<section class="card" style="margin-top:1rem"><h3>🔖 صفحات معلّمة</h3>
-      <div class="toolbar" style="margin:0">${s.pageBookmarks.slice().sort((a,b)=>a-b).map(p =>
-        `<a class="chip ${p === page ? 'on' : ''}" href="#quran/page/${p}">صفحة ${arNum(p)}</a>`).join('')}</div></section>` : ''}
+    ${s.pageBookmarks.length ? `<section class="card quran-marked-pages"><h3>${icon('bookmark', 19)} صفحات معلّمة</h3>
+      <div class="toolbar quran-marked-chips">${s.pageBookmarks.slice().sort((a,b)=>a-b).map(p =>
+        `<a class="chip ${p === page ? 'on' : ''}" href="#quran/page/${p}">صفحة ${quranLat(p)}</a>`).join('')}</div></section>` : ''}
     <p class="muted small center">اسحب يمينًا/يسارًا للتنقل بين الصفحات — مكانك بيتحفظ تلقائيًا وترجع له زي ما سيبته.</p>`;
   const go = p => { location.hash = `#quran/page/${Math.min(604, Math.max(1, p))}`; };
-  el.querySelector('#page-next').onclick = () => go(page + 1);
-  el.querySelector('#page-prev').onclick = () => go(page - 1);
-  el.querySelector('#page-go').onclick = () => go(+el.querySelector('#page-jump').value || page);
-  el.querySelector('#page-mark').onclick = async () => {
+  (el.querySelector('#page-next') || {}).onclick = () => go(page + 1);
+  (el.querySelector('#page-prev') || {}).onclick = () => go(page - 1);
+  (el.querySelector('#page-go') || {}).onclick = () => go(+el.querySelector('#page-jump').value || page);
+  (el.querySelector('#page-mark') || {}).onclick = async () => {
     const st = await getSettings();
     const set = new Set(st.pageBookmarks);
     set.has(page) ? set.delete(page) : set.add(page);
     await saveSettings({ pageBookmarks: [...set] });
-    toast(set.has(page) ? 'عُلّمت الصفحة 🔖' : 'أُزيلت العلامة');
-    renderMushaf(el, page);
+    toast(set.has(page) ? 'عُلّمت الصفحة' : 'أُزيلت العلامة');
+    const btn = el.querySelector('#page-mark');
+    if (btn) { const m = set.has(page); btn.innerHTML = `${icon('bookmark', 16)} ${m ? 'معلّمة' : 'علّم الصفحة'}`; btn.className = `btn ${m ? 'gold' : 'ghost'} sm quran-ic-btn`; }
   };
-  el.querySelectorAll('.ayah').forEach(node => node.onclick = () => {
-    if (node.dataset.s) location.hash = `#quran/${node.dataset.s}/${node.dataset.n}`;
+  el.querySelectorAll('.ayah').forEach(node => {
+    node.onclick = () => { if (node.dataset.s) location.hash = `#quran/${node.dataset.s}/${node.dataset.n}`; };
+    node.onkeydown = e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      node.click();
+    };
   });
   let touchX = null;
   const onTouchStart = e => { touchX = e.touches[0].clientX; };

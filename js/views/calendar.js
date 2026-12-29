@@ -1,5 +1,11 @@
-import { getSettings, hijriString, hijriParts, nextHijriDate, daysBetween, arNum } from '../core.js';
+import { getSettings, hijriString, hijriParts, nextHijriDate, daysBetween, icon } from '../core.js';
 import { OCCASIONS } from '../data.js';
+
+const calNum = n => String(n).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const fmt = (d, opts) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', opts).format(d);
+// أيقونات المناسبات جاية من الداتا إيموجي — خريطة محلية لاسم أيقونة SVG من غير تغيير الداتا
+const OCC_ICON = { '🌙': 'moon', '🕌': 'prayer', '✨': 'sparkle', '🌌': 'star', '🌕': 'moon', '⭐': 'star', '🎉': 'gift', '🕋': 'kaaba', '🤲': 'hands', '🐑': 'gift' };
+const occIcon = (o, size) => icon(OCC_ICON[o?.icon] || 'calendar', size);
 
 export async function render(el) {
   const s = await getSettings();
@@ -7,8 +13,8 @@ export async function render(el) {
   const h = hijriParts(now, s.hijriAdjustment);
   const upcoming = OCCASIONS.map(o => {
     const date = nextHijriDate(o.month, o.day, now, s.hijriAdjustment);
-    return { ...o, date, days: daysBetween(now, date) };
-  }).sort((a, b) => a.days - b.days);
+    return { ...o, date, days: date ? daysBetween(now, date) : null };
+  }).filter(o => o.date).sort((a, b) => a.days - b.days);
   // الأيام البيض القادمة
   const whiteDays = [13, 14, 15].map(d => {
     let date = nextHijriDate(h.month, d, now, s.hijriAdjustment);
@@ -17,25 +23,25 @@ export async function render(el) {
   }).filter(x => x.date);
 
   el.innerHTML = `
-    <div class="page-head"><h1>🗓️ التقويم والمناسبات الإسلامية</h1>
-    <p>اليوم: ${hijriString(now, s.hijriAdjustment)} — ${new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now)}</p></div>
-    <section class="hero">
-      <div class="hijri">${upcoming[0].icon} ${upcoming[0].name}</div>
-      <div>بعد ${arNum(upcoming[0].days)} يوم — ${new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(upcoming[0].date)} (تقديري)</div>
+    <div class="page-head cal-head"><h1><span class="page-ic">${icon('calendar')}</span>التقويم والمناسبات الإسلامية</h1>
+    <p>اليوم: ${calNum(hijriString(now, s.hijriAdjustment))} — ${fmt(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
+    <section class="hero cal-hero">
+      <div class="hijri cal-hero-name">${upcoming[0] ? `<span class="cal-hero-ic">${occIcon(upcoming[0], 26)}</span>` : ''}${upcoming[0]?.name || 'لا مناسبة قادمة'}</div>
+      <div class="cal-hero-meta">${upcoming[0] ? `بعد ${calNum(upcoming[0].days)} يوم — ${fmt(upcoming[0].date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (تقديري)` : ''}</div>
     </section>
-    <div style="height:1rem"></div>
-    <div class="grid c3">${upcoming.map(o => `
-      <article class="card center">
-        <div style="font-size:2rem">${o.icon}</div><h3>${o.name}</h3>
-        <p class="muted">${arNum(o.day)} / ${arNum(o.month)} هـ<br>
-        ${new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(o.date)}</p>
-        <span class="chip ${o.days === 0 ? 'on' : ''}">${o.days === 0 ? 'اليوم 🎉' : `بعد ${arNum(o.days)} يوم`}</span>
+    <div class="cal-spacer"></div>
+    <div class="grid c3 cal-grid">${upcoming.map(o => `
+      <article class="card center cal-card">
+        <div class="cal-card-ic">${occIcon(o, 34)}</div><h3 class="cal-card-name">${o.name}</h3>
+        <p class="muted cal-card-date">${calNum(o.day)} / ${calNum(o.month)} هـ<br>
+        ${fmt(o.date, { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+        <span class="chip cal-chip ${o.days === 0 ? 'on' : ''}">${o.days === 0 ? `${icon('gift', 15)} اليوم` : `بعد ${calNum(o.days)} يوم`}</span>
       </article>`).join('')}
     </div>
-    <div style="height:1rem"></div>
-    <section class="card"><h3>🌕 الأيام البيض (صيام ١٣ و١٤ و١٥ من كل شهر هجري)</h3>
-      <div class="toolbar">${whiteDays.map(w => `<span class="chip">${arNum(w.day)} ${h.monthName}: ${new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'short' }).format(w.date)}</span>`).join('')}</div>
-      <p class="muted small">قال ﷺ: «صيام ثلاثة أيام من كل شهر صيام الدهر كله» (متفق عليه).</p>
+    <div class="cal-spacer"></div>
+    <section class="card cal-white"><h3 class="cal-sec-title"><span class="cal-sec-ic">${icon('moon', 20)}</span>الأيام البيض (صيام 13 و14 و15 من كل شهر هجري)</h3>
+      <div class="toolbar cal-white-days">${whiteDays.map(w => `<span class="chip cal-chip">${calNum(w.day)} ${h.monthName}: ${fmt(w.date, { weekday: 'long', day: 'numeric', month: 'short' })}</span>`).join('')}</div>
+      <p class="muted small cal-white-hadith">قال ﷺ: «صيام ثلاثة أيام من كل شهر صيام الدهر كله» (متفق عليه).</p>
     </section>
-    <p class="muted small">⚠️ التواريخ الهجرية هنا تقديرية وفق تقويم أم القرى، وقد تختلف يومًا واحدًا حسب ثبوت رؤية الهلال في بلدك. يمكنك ضبط الفرق من الإعدادات (تعديل التاريخ الهجري).</p>`;
+    <p class="muted small cal-note"><span class="cal-note-ic">${icon('warn', 16)}</span>التواريخ الهجرية هنا تقديرية وفق تقويم أم القرى، وقد تختلف يومًا واحدًا حسب ثبوت رؤية الهلال في بلدك. يمكنك ضبط الفرق من الإعدادات (تعديل التاريخ الهجري).</p>`;
 }
