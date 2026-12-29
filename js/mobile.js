@@ -1,5 +1,5 @@
 // تطبيق نور للموبايل: موجّه + إشعار ثابت بموعد الأذان والعدّاد + تثبيت PWA
-import { getSettings, saveSettings, fmtTime12, fmtCountdown, toast } from './core.js';
+import { getSettings, saveSettings, fmtTime12, fmtCountdown, toast, locationOf, icon } from './core.js';
 import { prayerTimes, nextPrayer } from './api.js';
 import { PRAYERS, ADHANS } from './data.js';
 import { player } from './player.js';
@@ -25,19 +25,33 @@ function applyTheme(s) {
 }
 
 const MORE = [
-  ['adhan', '🔊', 'الأذان'], ['ramadan', '🌙', 'مركز رمضان'], ['hadith', '📜', 'الحديث الشريف'],
-  ['calendar', '🗓️', 'التقويم والمناسبات'], ['qibla', '🧭', 'اتجاه القبلة'], ['settings', '⚙️', 'الإعدادات'],
+  ['adhan', 'volume', 'الأذان'], ['ramadan', 'moon', 'مركز رمضان'], ['hadith', 'hadith', 'الحديث الشريف'],
+  ['calendar', 'calendar', 'التقويم والمناسبات'], ['qibla', 'qibla', 'اتجاه القبلة'], ['settings', 'settings', 'الإعدادات'],
 ];
 async function renderMore(el) {
-  el.innerHTML = `<div class="page-head"><h1>☰ المزيد</h1><p>كل أقسام نور</p></div>
+  el.innerHTML = `<div class="page-head more-head"><h1><span class="page-ic">${icon('menu')}</span>المزيد</h1><p>كل أقسام نور</p></div>
     <div class="more-grid">${MORE.map(([r, ic, name]) =>
-      `<a href="#${r}"><span class="ic">${ic}</span>${name}</a>`).join('')}</div>
-    <section class="card" style="margin-top:1rem"><h3>🔔 الإشعار الثابت</h3>
-      <p class="muted">فعّل زر الجرس فوق عشان يظهر إشعار ثابت في شريط الإشعارات فيه معاد الأذان الجاي وتايمر بالمتبقي، وبيتحدث تلقائيًا. وعند دخول الوقت يوصلك إشعار الأذان ويشتغل الصوت لو التطبيق مفتوح.</p>
+      `<a class="more-item" href="#${r}"><span class="ic more-ic">${icon(ic, 26)}</span><span class="more-name">${name}</span></a>`).join('')}</div>
+    <section class="card more-notify"><h3 class="more-sec-title"><span class="more-sec-ic">${icon('bell', 20)}</span>الإشعار الثابت</h3>
+      <p class="muted more-notify-text">فعّل زر الجرس فوق عشان يظهر إشعار ثابت في شريط الإشعارات فيه معاد الأذان الجاي وتايمر بالمتبقي، وبيتحدث تلقائيًا. وعند دخول الوقت يوصلك إشعار الأذان ويشتغل الصوت لو التطبيق مفتوح.</p>
     </section>`;
 }
 
 async function render() {
+  const s0 = await getSettings();
+  if (!s0.locationChosen) {
+    // أول فتح: مدينة افتراضية فورًا، وتقريب من IP لو الشبكة تسمح، من غير إذن موقع
+    saveSettings({ locationChosen: true });
+    fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined }).then(r => r.json()).then(async j => {
+      if (j && j.latitude && j.longitude) {
+        const cur = await getSettings();
+        if (cur.locationMode === 'city' && !cur.cityPicked) {
+          await saveSettings({ locationMode: 'geo', geo: { lat: j.latitude, lon: j.longitude } });
+          render();
+        }
+      }
+    }).catch(() => {});
+  }
   const hash = location.hash.replace('#', '') || 'home';
   const [route, ...rest] = hash.split('/');
   const view = document.getElementById('view');
@@ -52,7 +66,7 @@ async function render() {
     cleanup = await mod.render(view, rest) || null;
   } catch (e) {
     console.error(e);
-    view.innerHTML = '<div class="state error"><p>⚠️ حدث خطأ أثناء تحميل القسم.</p><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div>';
+    view.innerHTML = `<div class="state error nav-error"><p class="nav-error-text"><span class="nav-error-ic">${icon('warn', 20)}</span>حدث خطأ أثناء تحميل القسم.</p><button class="btn nav-retry" onclick="location.reload()">إعادة المحاولة</button></div>`;
   }
   window.scrollTo(0, 0);
 }
@@ -65,20 +79,18 @@ async function updatePersistentNotification() {
   try {
     const now = new Date();
     const data = await prayerTimes(s, now);
-    let np = nextPrayer(data.timings, now);
+    let np = nextPrayer(data.timings, now, locationOf(s).tz);
     if (np.tomorrow) {
       const tomorrow = new Date(now); tomorrow.setDate(tomorrow.getDate() + 1);
       const td = await prayerTimes(s, tomorrow).catch(() => null);
       if (td) {
-        const [fh, fm] = td.timings.Fajr.split(':').map(Number);
-        const at = new Date(now); at.setDate(at.getDate() + 1); at.setHours(fh, fm, 0, 0);
-        np = { ...np, time: td.timings.Fajr, at };
+        np = { ...np, time: td.timings.Fajr }; // at محسوب أصلًا بتوقيت المدينة
       }
     }
     const name = PRAYERS.find(p => p.key === np.key).name;
     const remaining = fmtCountdown(np.at - now);
     const reg = await navigator.serviceWorker?.getRegistration();
-    const title = `🕌 ${name} ${fmtTime12(np.time)} — فاضل ${remaining}`;
+    const title = `${name} ${fmtTime12(np.time)} — فاضل ${remaining}`;
     const options = {
       body: `الصلاة القادمة: ${name} الساعة ${fmtTime12(np.time)} • المتبقي ${remaining}`,
       icon: 'icons/icon512.png', badge: 'icons/icon128.png',
@@ -91,7 +103,7 @@ async function updatePersistentNotification() {
     const key = `${np.key}-${np.at.toDateString()}`;
     if (np.at - now < 45000 && lastPrayerKey !== key) {
       lastPrayerKey = key;
-      if (reg) reg.showNotification(`🕌 حان وقت صلاة ${name}`, {
+      if (reg) reg.showNotification(`حان وقت صلاة ${name}`, {
         body: 'حي على الصلاة، حي على الفلاح', icon: 'icons/icon512.png',
         tag: 'noor-adhan', requireInteraction: true, data: { url: './#prayer' },
       });
@@ -105,6 +117,7 @@ async function updatePersistentNotification() {
 }
 async function setPersistentNotification(on) {
   const btn = document.getElementById('notify-btn');
+  if (window.NoorBridge) btn.style.display = 'none';
   if (on) {
     if (!('Notification' in window)) return toast('المتصفح لا يدعم الإشعارات');
     const perm = await Notification.requestPermission();
@@ -113,8 +126,8 @@ async function setPersistentNotification(on) {
     btn.classList.add('on');
     updatePersistentNotification();
     clearInterval(notifyTimer);
-    notifyTimer = setInterval(updatePersistentNotification, 30000);
-    toast('الإشعار الثابت اشتغل 🔔');
+    notifyTimer = setInterval(updatePersistentNotification, 60000);
+    toast('الإشعار الثابت اشتغل');
   } else {
     await saveSettings({ persistentNotification: false });
     btn.classList.remove('on');
@@ -126,6 +139,10 @@ async function setPersistentNotification(on) {
 }
 
 (async () => {
+  document.querySelectorAll('#bottom-nav a').forEach(a => {
+    a.classList.add('nav-item');
+    a.querySelector('.ic')?.classList.add('nav-ic');
+  });
   const s = await getSettings();
   applyTheme(s);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', async () => applyTheme(await getSettings()));
@@ -136,7 +153,8 @@ async function setPersistentNotification(on) {
   window.addEventListener('hashchange', render);
   render();
 
-  if ('serviceWorker' in navigator) {
+  // الـSW للويب بس؛ جوه الأندرويد الملفات bundle واحد والـprecache بتاع الويب هيفشل
+  if (!window.NoorBridge && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   let installPrompt = null;
@@ -152,13 +170,14 @@ async function setPersistentNotification(on) {
     document.getElementById('install-btn').style.display = 'none';
   };
   const btn = document.getElementById('notify-btn');
+  if (window.NoorBridge) btn.style.display = 'none';
   btn.onclick = async () => {
     const st = await getSettings();
     setPersistentNotification(!st.persistentNotification);
   };
-  if (s.persistentNotification && 'Notification' in window && Notification.permission === 'granted') {
+  if (!window.NoorBridge && s.persistentNotification && 'Notification' in window && Notification.permission === 'granted') {
     btn.classList.add('on');
     updatePersistentNotification();
-    notifyTimer = setInterval(updatePersistentNotification, 30000);
+    notifyTimer = setInterval(updatePersistentNotification, 60000);
   }
 })();
