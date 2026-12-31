@@ -8,6 +8,14 @@ const CAT_ICONS = {
   protection: 'shield', general: 'hands', fav: 'star',
 };
 
+// ترتيب العرض بس: من الأصغر تكرارًا للأكبر، والـ100 في الآخر خالص للختم بيها.
+// الداتا نفسها ما بتتلمسش، و_i هو موضع الذكر الأصلي عشان مفاتيح المفضلة
+// المحفوظة عند المستخدم تفضل بتشاور على نفس الذكر. الترتيب ثابت (stable)
+// فاللي عددهم واحد بيضلوا بترتيبهم الأصلي.
+const byCountAsc = list => list
+  .map((a, i) => ({ ...a, _i: a._i ?? i, _pos: i }))
+  .sort((x, y) => (x.count - y.count) || (x._pos - y._pos));
+
 export async function render(el, params = []) {
   const s = await getSettings();
   const cat = AZKAR[params[0]] ? params[0] : (new Date().getHours() < 15 ? 'morning' : 'evening');
@@ -66,7 +74,7 @@ export async function render(el, params = []) {
           <span class="chip">التكرار: ${arNum(a.count)}</span>
           <span class="spacer"></span>
           <button class="btn ghost sm" data-copy="${i}">نسخ</button>
-          <button class="btn ghost sm azkar-fav ${favs.has(a._cat ? `${a._cat}:${a._i}` : `${catId}:${i}`) ? 'fav-on' : ''}" data-fav="${catId}:${i}">${icon('star', 16)} مفضلة</button>
+          <button class="btn ghost sm azkar-fav ${favs.has(a._cat ? `${a._cat}:${a._i}` : `${catId}:${a._i ?? i}`) ? 'fav-on' : ''}" data-fav="${catId}:${a._i ?? i}">${icon('star', 16)} مفضلة</button>
         </div>
         <div class="center"><button class="counter-btn" data-count="${i}" data-target="${a.count}" aria-live="polite" aria-label="عدّاد الذكر — المتبقي ${arNum(a.count)} من ${arNum(a.count)}">${arNum(a.count)}</button>
         <div class="progress azkar-progress"><div data-bar="${i}" style="width:0%"></div></div></div>
@@ -119,10 +127,11 @@ export async function render(el, params = []) {
       }).filter(Boolean);
       if (!favItems.length) listEl.innerHTML = '<div class="state">لا أذكار مفضلة بعد — اضغط زر المفضلة على أي ذكر لإضافته.</div>';
       else {
-        draw(favItems, 'fav');
-        listEl.querySelectorAll('[data-fav]').forEach((b, idx) => b.dataset.fav = `${favItems[idx]._cat}:${favItems[idx]._i}`);
+        const sorted = byCountAsc(favItems);
+        draw(sorted, 'fav');
+        listEl.querySelectorAll('[data-fav]').forEach((b, idx) => b.dataset.fav = `${sorted[idx]._cat}:${sorted[idx]._i}`);
       }
-    } else draw(AZKAR[catId], catId);
+    } else draw(byCountAsc(AZKAR[catId]), catId);
   };
   el.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => showCat(b.dataset.cat));
   (el.querySelector('#azkar-back-btn') || {}).onclick = () => {

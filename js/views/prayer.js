@@ -1,6 +1,6 @@
 import { getSettings, saveSettings, esc, fmtTime12, fmtCountdown, hijriString, gregorianString, locationOf, loadingHTML, errorHTML, toast, requestGeo, icon } from '../core.js';
 import { prayerTimes, prayerRange, nextPrayer, currentPrayer } from '../api.js';
-import { PRAYERS, CITIES, METHODS } from '../data.js';
+import { PRAYERS, CITIES, METHODS, searchCities } from '../data.js';
 
 // أيقونات الصلوات SVG بدل إيموجي الداتا (الداتا نفسها من غير تغيير)
 const PRAYER_ICONS = { Fajr: 'sunrise', Sunrise: 'sun', Dhuhr: 'sun', Asr: 'sun', Maghrib: 'sunset', Isha: 'moon' };
@@ -40,7 +40,9 @@ export async function render(el) {
       <section class="card prayer-today"><h3><span class="home-h-ic">${icon('clock', 20)}</span>مواقيت اليوم</h3><div class="prayer-today-list" id="today">${loadingHTML()}</div></section>
       <section class="card prayer-settings"><h3><span class="home-h-ic">${icon('settings', 20)}</span>إعدادات الحساب والموقع</h3>
         <label class="prayer-label">المدينة</label>
+        <input class="prayer-select city-search" id="city-search" type="search" placeholder="ابحث عن مدينتك…" aria-label="بحث عن مدينة" autocomplete="off">
         <select class="prayer-select" id="city">${CITIES.map((c, i) => `<option value="${i}" ${c.nameEn === s.city.nameEn && s.locationMode === 'city' ? 'selected' : ''}>${c.nameAr}</option>`).join('')}</select>
+        <span class="muted small city-search-note" id="city-search-note"></span>
         <p class="prayer-geo-wrap"><button class="btn ghost sm prayer-geo" id="geo">${icon('pin', 15)} استخدام موقعي الحالي</button></p>
         <label class="prayer-label">طريقة الحساب</label>
         <select class="prayer-select" id="method">${METHODS.map(m => `<option value="${m.id}" ${m.id === s.method ? 'selected' : ''}>${m.name}</option>`).join('')}</select>
@@ -91,8 +93,25 @@ export async function render(el) {
   load();
 
   (el.querySelector('#city') || {}).onchange = async e => {
+    if (e.target.value === '') return;
     await saveSettings({ city: CITIES[+e.target.value], locationMode: 'city', cityPicked: true });
     toast('تم تحديث المدينة'); load();
+  };
+  (el.querySelector('#city-search') || {}).oninput = async e => {
+    const st = await getSettings();
+    const hits = searchCities(e.target.value);
+    const sel = el.querySelector('#city');
+    const note = el.querySelector('#city-search-note');
+    if (!sel) return;
+    if (!hits.length) {
+      sel.innerHTML = '<option value="" selected disabled>لا توجد مدينة مطابقة في القائمة</option>';
+      if (note) note.textContent = 'جرّب اسمًا آخر، أو استخدم موقعك الحالي.';
+      return;
+    }
+    const curIn = hits.some(i => CITIES[i].nameEn === st.city.nameEn) && st.locationMode === 'city';
+    sel.innerHTML = (curIn ? '' : '<option value="" selected disabled>اختر مدينة من النتائج</option>') +
+      hits.map(i => `<option value="${i}" ${CITIES[i].nameEn === st.city.nameEn && st.locationMode === 'city' ? 'selected' : ''}>${CITIES[i].nameAr}</option>`).join('');
+    if (note) note.textContent = e.target.value.trim() ? `${prayerLat(hits.length)} مدينة مطابقة` : '';
   };
   (el.querySelector('#method') || {}).onchange = async e => { await saveSettings({ method: +e.target.value }); load(); };
   (el.querySelector('#school') || {}).onchange = async e => { await saveSettings({ school: +e.target.value }); load(); };

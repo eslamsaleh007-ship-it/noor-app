@@ -18,12 +18,23 @@ async function renderIndex(el) {
   const s = await getSettings();
   const tabs = [['surah','السور'],['juz','الأجزاء'],['hizb','الأحزاب'],['page','الصفحات'],['bookmarks',`${icon('bookmark', 16)} المحفوظة`]];
   let tab = s.quranTab || 'surah';
+  const lr = s.lastRead;
+  const lrPct = lr?.total ? Math.min(100, Math.round(lr.ayah / lr.total * 100)) : null;
   el.innerHTML = `
-    <div class="page-head"><h1><span class="page-ic">${icon('quran', 24)}</span>القرآن الكريم</h1><p>114 سورة — قراءة واستماع وبحث وحفظ موضع القراءة</p></div>
-    ${s.lastRead ? `<div class="card toolbar quran-last-read"><span class="quran-last-read-label">${icon('quran', 18)} آخر قراءة: ${esc(s.lastRead.surahName)}، الآية ${quranLat(s.lastRead.ayah)}</span><span class="spacer"></span><a class="btn gold sm" href="#quran/${s.lastRead.surah}/${s.lastRead.ayah}">أكمل</a></div>` : ''}
-    <div class="toolbar quran-open-mushaf"><a class="btn gold quran-ic-btn" href="#quran/page/${s.lastPage || 1}">${icon('quran', 18)} افتح المصحف — صفحة ${quranLat(s.lastPage || 1)}</a></div>
-    <div class="searchbar"><input id="q" type="search" aria-label="بحث في القرآن" placeholder="ابحث عن سورة أو رقم أو كلمة في القرآن…"></div>
-    <div class="toolbar quran-tabs" id="q-tabs">${tabs.map(([k,l]) => `<button class="btn sm quran-tab ${k===tab?'gold':'ghost'}" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div class="page-head quran-head"><h1><span class="page-ic">${icon('quran', 24)}</span>القرآن الكريم</h1><p>114 سورة — قراءة واستماع وبحث، وموضعك بيتحفظ تلقائيًا</p></div>
+    ${lr ? `<a class="quran-continue" href="#quran/${lr.surah}/${lr.ayah}">
+      <span class="quran-continue-ic">${icon('quran', 26)}</span>
+      <span class="quran-continue-body"><span class="quran-continue-label">أكمل القراءة من حيث وقفت</span>
+      <b class="quran-continue-surah">${esc(lr.surahName)}</b>
+      <span class="quran-continue-meta">الآية ${quranLat(lr.ayah)}${lr.total ? ` من ${quranLat(lr.total)}` : ''}</span>
+      ${lrPct != null ? `<span class="quran-progress"><i style="width:${lrPct}%"></i></span>` : ''}</span>
+      <span class="quran-continue-go">${icon('chevron', 22)}</span></a>` : ''}
+    <div class="quran-quick">
+      <a class="quran-quick-btn" href="#quran/page/${s.lastPage || 1}">${icon('quran', 20)}<span>المصحف<small>صفحة ${quranLat(s.lastPage || 1)} من 604</small></span></a>
+      <button class="quran-quick-btn" id="q-go-bookmarks">${icon('bookmark', 20)}<span>المحفوظة<small>${quranLat((s.bookmarks || []).length)} آية</small></span></button>
+    </div>
+    <div class="searchbar quran-search"><span class="quran-search-ic">${icon('search', 19)}</span><input id="q" type="search" aria-label="بحث في القرآن" placeholder="ابحث عن سورة أو رقم أو كلمة في القرآن…"></div>
+    <div class="quran-tabs" id="q-tabs" role="tablist">${tabs.map(([k,l]) => `<button class="quran-tab ${k===tab?'on':''}" role="tab" aria-selected="${k===tab}" data-tab="${k}">${l}</button>`).join('')}</div>
     <div id="q-body">${loadingHTML('جارٍ تحميل فهرس السور…')}</div>`;
   const body = el.querySelector('#q-body');
   let surahs = [];
@@ -38,7 +49,8 @@ async function renderIndex(el) {
   const nameOf = n => cleanName(surahs[n-1]?.name || `سورة ${quranLat(n)}`);
   const row = (num, title, sub, href) => `<a class="surah-item quran-row" href="${href}" style="content-visibility:auto;contain-intrinsic-size:0 68px">
     <span class="surah-num"><span>${quranLat(num)}</span></span>
-    <span><b>${title}</b><br><span class="muted small">${sub}</span></span></a>`;
+    <span class="quran-row-body"><b class="quran-row-title">${title}</b><span class="muted small quran-row-meta">${sub}</span></span>
+    <span class="quran-row-chev">${icon('chevron', 18)}</span></a>`;
   const drawList = (items) => {
     let shown = 40;
     const paint = () => {
@@ -53,7 +65,7 @@ async function renderIndex(el) {
     paint();
   };
   const drawTab = async () => {
-    el.querySelectorAll('[data-tab]').forEach(b => b.className = `btn sm quran-tab ${b.dataset.tab===tab?'gold':'ghost'}`);
+    el.querySelectorAll('[data-tab]').forEach(b => { b.className = `quran-tab ${b.dataset.tab===tab?'on':''}`; b.setAttribute('aria-selected', String(b.dataset.tab===tab)); });
     if (tab === 'surah') {
       const marked = new Set((s.bookmarks||[]).map(b => b.surah));
       drawList(surahs.map(x => row(x.number, `${esc(cleanName(x.name))}${marked.has(x.number)?` <span class="quran-marked-ic">${icon('bookmark', 15)}</span>`:''}`,
@@ -89,6 +101,8 @@ async function renderIndex(el) {
     await drawTab();
     window.scrollTo(0, tabScroll[tab] || 0);
   });
+  const bmBtn = el.querySelector('#q-go-bookmarks');
+  if (bmBtn) bmBtn.onclick = () => el.querySelector('[data-tab="bookmarks"]')?.click();
   await drawTab();
   let searchTimer;
   el.querySelector('#q').addEventListener('input', e => {
@@ -171,20 +185,48 @@ async function renderReader(el, surahNo, gotoAyah) {
     </article>
     <div id="ayah-menu"></div>`;
 
-  const savePos = ayah => saveSettings({ lastRead: { surah: surahNo, ayah, surahName: textData.name } });
+  const savePos = ayah => saveSettings({ lastRead: { surah: surahNo, ayah, surahName: textData.name, total: textData.numberOfAyahs } });
   if (gotoAyah) savePos(gotoAyah);
-  if (gotoAyah && gotoAyah > 1) document.getElementById(`ayah-${gotoAyah}`)?.scrollIntoView({ block: 'center' });
+  if (gotoAyah && gotoAyah > 1) {
+    const node = document.getElementById(`ayah-${gotoAyah}`);
+    node?.scrollIntoView({ block: 'center' });
+    node?.classList.add('resume-flash');
+    setTimeout(() => node?.classList.remove('resume-flash'), 2600);
+  }
   else if (s.readingScroll?.[surahNo]) setTimeout(() => window.scrollTo(0, s.readingScroll[surahNo]), 50);
-  let scrollTimer, lastManualScroll = 0;
+  let scrollTimer, lastManualScroll = 0, lastSavedAyah = gotoAyah || null;
+  // الآية اللي عند خط القراءة (40% من الشاشة) هي موضعك الحالي
+  const currentAyah = () => {
+    const line = window.innerHeight * 0.4;
+    let cur = 1;
+    for (const node of el.querySelectorAll('.ayah')) {
+      if (node.getBoundingClientRect().top <= line) cur = +node.dataset.n; else break;
+    }
+    return cur;
+  };
+  const flushPos = async () => {
+    const ayah = currentAyah();
+    const st = await getSettings();
+    const patch = { readingScroll: { ...st.readingScroll, [surahNo]: Math.round(window.scrollY) } };
+    if (ayah !== lastSavedAyah) {
+      lastSavedAyah = ayah;
+      patch.lastRead = { surah: surahNo, ayah, surahName: textData.name, total: textData.numberOfAyahs };
+    }
+    saveSettings(patch);
+  };
   const onScroll = () => {
     lastManualScroll = Date.now();
+    // حفظ فوري لحظة ما الآية الظاهرة تتغير وهو ماشي في السورة،
+    // عشان لو طلع فجأة أو التطبيق اتقفل يرجع لنفس الآية بالظبط
+    const ayah = currentAyah();
+    if (ayah !== lastSavedAyah) { lastSavedAyah = ayah; savePos(ayah); }
     clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(async () => {
-      const st = await getSettings();
-      saveSettings({ readingScroll: { ...st.readingScroll, [surahNo]: Math.round(window.scrollY) } });
-    }, 400);
+    scrollTimer = setTimeout(flushPos, 500);
   };
   window.addEventListener('scroll', onScroll, { passive: true });
+  const onHide = () => { if (document.visibilityState === 'hidden') flushPos(); };
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('pagehide', flushPos);
 
   player.onAyah = n => {
     el.querySelectorAll('.ayah.playing').forEach(x => x.classList.remove('playing'));
@@ -263,7 +305,10 @@ async function renderReader(el, surahNo, gotoAyah) {
       menu.innerHTML = '';
     };
   });
-  return () => { player.onAyah = null; window.removeEventListener('scroll', onScroll); };
+  return () => { player.onAyah = null; window.removeEventListener('scroll', onScroll);
+    document.removeEventListener('visibilitychange', onHide);
+    window.removeEventListener('pagehide', flushPos);
+    clearTimeout(scrollTimer); flushPos(); };
 }
 
 // ---------- وضع المصحف: 604 صفحة بعلامات واستئناف ----------
@@ -273,7 +318,9 @@ async function renderMushaf(el, pageParam) {
   el.innerHTML = `<div class="page-head"><h1><span class="page-ic">${icon('quran', 24)}</span>المصحف الشريف</h1></div>${loadingHTML('جارٍ تحميل الصفحة…')}`;
   let data;
   try { data = await pageText(page); } catch { el.innerHTML = errorHTML(); return; }
-  await saveSettings({ lastPage: page });
+  const firstAyah = data.ayahs[0];
+  await saveSettings({ lastPage: page,
+    ...(firstAyah?.surah ? { lastRead: { surah: firstAyah.surah.number, ayah: firstAyah.numberInSurah, surahName: firstAyah.surah.name } } : {}) });
   const marked = s.pageBookmarks.includes(page);
   const surahsOnPage = [...new Map(data.ayahs.map(a => [a.surah?.number, a.surah?.name])).values()].filter(Boolean);
   const juz = data.ayahs[0]?.juz;

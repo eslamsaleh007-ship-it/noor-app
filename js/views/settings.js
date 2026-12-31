@@ -1,7 +1,7 @@
 import { getSettings, saveSettings, resetSettings, cacheClear, exportData, importData, toast, esc, requestGeo, icon } from '../core.js';
 
 const setNum = n => String(n).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-import { CITIES, METHODS, RECITERS, ADHANS } from '../data.js';
+import { CITIES, METHODS, RECITERS, ADHANS, APP_VERSION, searchCities } from '../data.js';
 
 export async function render(el) {
   const s = await getSettings();
@@ -23,7 +23,9 @@ export async function render(el) {
       </section>
       <section class="card set-card set-card-location"><h3 class="set-sec-title"><span class="set-sec-ic">${icon('prayer', 20)}</span>الموقع ومواقيت الصلاة</h3>
         <label class="set-label">المدينة</label>
+        <input class="set-select city-search" id="city-search" type="search" placeholder="ابحث عن مدينتك…" aria-label="بحث عن مدينة" autocomplete="off">
         <select class="set-select" id="city">${CITIES.map((c, i) => `<option value="${i}" ${c.nameEn === s.city.nameEn ? 'selected' : ''}>${c.nameAr}</option>`).join('')}</select>
+        <span class="muted small city-search-note" id="city-search-note"></span>
         <p class="set-geo-row"><button class="btn ghost sm set-btn set-geo-btn" id="geo">${icon('pin', 16)} استخدام موقعي الحالي</button>
         <span class="muted small set-mode">${s.locationMode === 'geo' ? 'الوضع الحالي: موقع الجهاز' : 'الوضع الحالي: المدينة المختارة'}</span></p>
         <label class="set-label">طريقة الحساب</label>
@@ -61,13 +63,40 @@ export async function render(el) {
           <button class="btn danger sm set-btn set-reset-btn" id="reset">${icon('warn', 16)} إعادة ضبط كل الإعدادات</button>
           <p class="center set-sadaqah"><span class="set-sadaqah-ic">${icon('hands', 20)}</span>نور صدقة جارية — مجاني للجميع، لوجه الله تعالى.<br>شاركه مع من تحب، فالدالّ على الخير كفاعله.</p>
         </div>
-        <p class="muted small set-sources">المصادر: مواقيت وأذان AlAdhan، نص القرآن والتلاوات AlQuran Cloud / Islamic Network CDN، الأحاديث من قواعد بيانات موثقة (fawazahmed0/hadith-api وhadith-json)، الأذكار من حصن المسلم وكتب السنة. عند أول فتح فقط قد يُستخدم تقريب المدينة من عنوان IP (ipapi.co) من غير إذن موقع، وتقدر تغيّر المدينة يدويًا أي وقت. لا إعلانات ولا تتبّع، وبياناتك على جهازك.</p>
+        <p class="muted small set-sources">المصادر: مواقيت وأذان AlAdhan، نص القرآن والتلاوات AlQuran Cloud، الأحاديث من قواعد بيانات موثقة (fawazahmed0/hadith-api وhadith-json)، الأذكار من حصن المسلم وكتب السنة. عند أول فتح فقط قد يُستخدم تقريب المدينة من عنوان IP (ipapi.co) من غير إذن موقع، وتقدر تغيّر المدينة يدويًا أي وقت. لا إعلانات ولا تتبّع، وبياناتك على جهازك.</p>
+      </section>
+      <section class="card set-card set-card-about"><h3 class="set-sec-title"><span class="set-sec-ic">${icon('sparkle', 20)}</span>عن نور</h3>
+        <p class="set-about-ver">الإصدار ${APP_VERSION}</p>
+        <p><button class="btn ghost sm set-btn" id="check-update">${icon('download', 16)} تحقق من التحديثات</button></p>
+        <p class="muted small">نور صدقة جارية — مجاني للجميع لوجه الله تعالى، بدون إعلانات وبدون مدفوعات وبدون تتبّع. إعداداتك ومحفوظاتك ومواضع قراءتك وملاحظاتك محفوظة على جهازك فقط، ومفيش حسابات ولا خادم بيجمع بياناتك.</p>
+        <p class="muted small">مصادر البيانات المستخدمة فعليًا: مواقيت الصلاة وصوت الأذان من AlAdhan، نص القرآن الكريم والتلاوات من AlQuran Cloud، الأحاديث من fawazahmed0/hadith-api ورياض الصالحين من AhmedBaset/hadith-json، والأذكار من حصن المسلم وكتب السنة.</p>
+        <p class="muted small">الموقع: التطبيق بيفتح على مدينة افتراضية، وعند أول فتح فقط قد يُقرّب مدينتك من عنوان IP عبر ipapi.co من غير إذن موقع. موقع جهازك الدقيق لا يُستخدم إلا لما تضغط «استخدام موقعي الحالي» بنفسك، وإحداثيات المدينة أو الموقع بتتبعت لـAlAdhan لحساب المواقيت بس. تقدر تغيّر المدينة يدويًا في أي وقت من فوق.</p>
       </section>
     </div>`;
 
+  (el.querySelector('#check-update') || {}).onclick = () => {
+    if (window.NoorBridge?.checkUpdate) window.NoorBridge.checkUpdate();
+    else toast('التحقق من التحديثات متاح في تطبيق أندرويد');
+  };
   const bind = (id, fn) => el.querySelector(`#${id}`)?.addEventListener('change', e => fn(e.target));
   bind('theme', t => saveSettings({ theme: t.value }));
-  bind('city', t => saveSettings({ city: CITIES[+t.value], locationMode: 'city', cityPicked: true }));
+  bind('city', t => { if (t.value !== '') saveSettings({ city: CITIES[+t.value], locationMode: 'city', cityPicked: true }); });
+  (el.querySelector('#city-search') || {}).oninput = async e => {
+    const st = await getSettings();
+    const hits = searchCities(e.target.value);
+    const sel = el.querySelector('#city');
+    const note = el.querySelector('#city-search-note');
+    if (!sel) return;
+    if (!hits.length) {
+      sel.innerHTML = '<option value="" selected disabled>لا توجد مدينة مطابقة في القائمة</option>';
+      if (note) note.textContent = 'جرّب اسمًا آخر، أو استخدم موقعك الحالي.';
+      return;
+    }
+    const curIn = hits.some(i => CITIES[i].nameEn === st.city.nameEn);
+    sel.innerHTML = (curIn ? '' : '<option value="" selected disabled>اختر مدينة من النتائج</option>') +
+      hits.map(i => `<option value="${i}" ${CITIES[i].nameEn === st.city.nameEn ? 'selected' : ''}>${CITIES[i].nameAr}</option>`).join('');
+    if (note) note.textContent = e.target.value.trim() ? `${hits.length} مدينة مطابقة` : '';
+  };
   (el.querySelector('#adhan-permissions') || {}).onclick = () => {
     try { window.NoorBridge?.requestExactAlarm(); } catch {}
   };
