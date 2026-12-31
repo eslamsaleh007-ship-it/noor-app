@@ -1,4 +1,5 @@
 // بيانات ثابتة موثقة المصدر — القراء والأذانات من AlQuran Cloud / AlAdhan CDN
+export const APP_VERSION = '4.7';
 export const RECITERS = [
   { id: 'ar.alafasy', name: 'مشاري راشد العفاسي' },
   { id: 'ar.husary', name: 'محمود خليل الحصري' },
@@ -58,6 +59,21 @@ export const CITIES = [
   C('كوالالمبور', 'Kuala Lumpur', 'MY', 3.1390, 101.6869, 'Asia/Kuala_Lumpur'), C('جاكرتا', 'Jakarta', 'ID', -6.2088, 106.8456, 'Asia/Jakarta'),
   C('كراتشي', 'Karachi', 'PK', 24.8608, 67.0011, 'Asia/Karachi'), C('دلهي', 'Delhi', 'IN', 28.7041, 77.1025, 'Asia/Kolkata'),
 ];
+// #85: بحث في قائمة المدن الموجودة أصلًا (أوفلاين، بدون إحداثيات جديدة)
+// بيرجّع مؤشرات المدن المطابقة في CITIES؛ بحث فاضي = كل المدن
+const normCity = v => String(v ?? '').toLowerCase()
+  .replace(/[\u064B-\u0652\u0640]/g, '')
+  .replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').trim();
+export function searchCities(query) {
+  const q = normCity(query);
+  const all = CITIES.map((_, i) => i);
+  if (!q) return all;
+  return all.filter(i => {
+    const c = CITIES[i];
+    return normCity(c.nameAr).includes(q) || normCity(c.nameEn).includes(q) || normCity(c.country) === q;
+  });
+}
 // مراجع آيات اليوم — النص يُجلب من AlQuran Cloud
 export const DAILY_VERSES = ['2:152','2:186','2:286','3:139','3:160','13:28','14:7','40:60','65:3','94:5','94:6','2:255','3:200','8:46','11:115','16:97','29:69','39:53','42:43','57:4','2:45','3:173','9:51','14:27','18:46','21:87','25:74','33:56','49:13','55:13','67:2','73:8','93:11','2:201','3:8','7:56','10:62','12:87','15:49','20:114','23:118','28:24','31:17','35:2','46:15','51:56','59:22','64:11','76:9','89:27','103:3'];
 export const DAILY_DHIKR = ['سبحان الله وبحمده','لا إله إلا الله وحده لا شريك له','أستغفر الله العظيم وأتوب إليه','اللهم صلِّ وسلم على نبينا محمد','لا حول ولا قوة إلا بالله','سبحان الله العظيم','الحمد لله','الله أكبر','حسبي الله لا إله إلا هو عليه توكلت','لا إله إلا أنت سبحانك إني كنت من الظالمين'];

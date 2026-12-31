@@ -274,6 +274,8 @@ const ICON_PATHS = {
   check: '<path d="M4.5 12.5l5 5L19.5 7"/>',
   warn: '<path d="M12 3.5L22 20H2z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".6"/>',
   leaf: '<path d="M5 19C5 10 11 4.5 20 4c.5 9-4.5 15-13.5 15"/><path d="M5 19c2-5.5 5.5-9.5 10-12"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>',
+  chevron: '<path d="M14.5 5L8 12l6.5 7"/>',
   gift: '<rect x="4" y="10" width="16" height="4"/><path d="M6 14v7h12v-7M12 10v11"/><path d="M12 10a2.8 2.8 0 1 1 2.8-2.8c0 1.8-2.8 2.8-2.8 2.8zm0 0a2.8 2.8 0 1 0-2.8-2.8C9.2 9 12 10 12 10z"/>',
 };
 export function icon(name, size = 22) {
